@@ -3,7 +3,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest'
-import EventHelper from '@/utils/events.js'
+import { EventHelper } from '@/utils/events.js'
 import DOMHelper from '@/helpers/dom.js'
 
 // Setup test environment
@@ -319,7 +319,7 @@ describe('EventHelper', () => {
       expect(EventHelper.trigger(null, 'click')).toBeNull()
     })
 
-    it('should handle invalid selectors gracefully', () => {
+    it('should handle non-existent selectors gracefully', () => {
       expect(EventHelper.on('#non-existent', 'click', () => {})).toBeNull()
     })
 
