@@ -105,24 +105,42 @@ class EventHelper {
   }
 
   /**
-   * Trigger custom event
+   * Trigger event
    * @param {Element|string} element - DOM element or selector
-   * @param {string} event - Event name
-   * @param {*} [detail] - Custom data to pass with event
+   * @param {string|Event} event - Event name or Event instance
+   * @param {*} [detail] - Custom data to pass with event (uses CustomEvent when provided)
    * @param {Object} [options] - Event options
    * @returns {Element|null} The element itself or null if no element is found
    */
-  static trigger (element, event, detail = {}, options = {}) {
+  static trigger (element, event, detail, options = {}) {
     if (typeof element === 'string') element = DOMHelper.$(element)
     if (!element) return element
 
-    const customEvent = new CustomEvent(event, {
-      detail,
-      bubbles: options.bubbles !== false,
-      cancelable: options.cancelable !== false
-    })
+    let eventObj
 
-    element.dispatchEvent(customEvent)
+    // Allow passing an already constructed Event instance
+    if (event instanceof Event) {
+      eventObj = event
+    } else {
+      const baseOptions = {
+        bubbles: options.bubbles !== false,
+        cancelable: options.cancelable !== false
+      }
+
+      // If a detail argument is provided, use CustomEvent; otherwise, use a plain Event
+      const hasDetailArgument = arguments.length >= 3
+
+      if (hasDetailArgument) {
+        eventObj = new CustomEvent(event, {
+          ...baseOptions,
+          detail
+        })
+      } else {
+        eventObj = new Event(event, baseOptions)
+      }
+    }
+
+    element.dispatchEvent(eventObj)
     return element
   }
 
@@ -296,14 +314,30 @@ class EventHelper {
    * Find parent element matching selector
    * @param {Element|string} element - DOM element or selector
    * @param {string} selector - Parent selector to match
-   * @param {number} [layer] - Number of layers to search up
+   * @param {number} [layer] - Index of the matching parent to return (0 = closest)
    * @returns {Element|null} The parent element
    */
   static parents (element, selector, layer = 0) {
     if (typeof element === 'string') element = DOMHelper.$(element)
     if (!element) return null
 
-    return DOMHelper.parents(element, selector, layer)
+    let current = element.parentElement
+    let matchIndex = 0
+
+    while (current) {
+      const isMatch = !selector || (typeof current.matches === 'function' && current.matches(selector))
+
+      if (isMatch) {
+        if (matchIndex === layer) {
+          return current
+        }
+        matchIndex += 1
+      }
+
+      current = current.parentElement
+    }
+
+    return null
   }
 
   /**
@@ -330,7 +364,7 @@ class EventHelper {
     if (typeof element === 'string') element = DOMHelper.$(element)
     if (!element) return null
 
-    element.setAttribute(`data-${key}`, value)
+    DOMHelper.data(element, key, value)
     return element
   }
 }
