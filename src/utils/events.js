@@ -3,7 +3,7 @@
  * Provides jQuery-style event handling APIs using native JavaScript
  */
 
-import DOMHelper from './dom.js'
+import DOMHelper from '../helpers/dom.js'
 
 class EventHelper {
   /**
@@ -41,11 +41,12 @@ class EventHelper {
       handler.call(element, e)
     }
 
-    // Store handler info
+    // Store handler info including options for proper removal
     element._eventHandlers[eventType].push({
       namespace,
       wrappedHandler,
-      original: handler
+      original: handler,
+      options  // Store options for use in removeEventListener
     })
 
     // Add native event listener
@@ -77,7 +78,8 @@ class EventHelper {
           (!handler || info.original === handler)
 
         if (matches && info.wrappedHandler) {
-          element.removeEventListener(eventType, info.wrappedHandler)
+          // Use the same options that were used in addEventListener
+          element.removeEventListener(eventType, info.wrappedHandler, info.options)
         }
 
         return matches
@@ -136,6 +138,11 @@ class EventHelper {
   static delegate (parent, selector, event, handler, options = {}) {
     if (typeof parent === 'string') parent = DOMHelper.$(parent)
     if (!parent) return parent
+
+    // Validate handler
+    if (typeof handler !== 'function') {
+      throw new Error('Event handler must be a function')
+    }
 
     // Parse event type and namespace (support multiple namespace segments)
     const parts = event.split('.')
@@ -238,6 +245,49 @@ class EventHelper {
   }
 
   /**
+   * Remove all event listeners matching a namespace
+   * @param {Element|string} element - DOM element or selector
+   * @param {string} [namespace] - Namespace to match (optional, removes all if not specified)
+   * @returns {Element|null} The element itself or null if no element is found
+   */
+  static offAll (element, namespace) {
+    if (typeof element === 'string') element = DOMHelper.$(element)
+    if (!element || !element._eventHandlers) return element
+
+    // Iterate through all event types
+    Object.keys(element._eventHandlers).forEach(eventType => {
+      if (namespace) {
+        // Remove only handlers matching the namespace
+        element._eventHandlers[eventType] = element._eventHandlers[eventType].filter(info => {
+          if (info.namespace === namespace) {
+            element.removeEventListener(eventType, info.wrappedHandler, info.options)
+            return false
+          }
+          return true
+        })
+      } else {
+        // Remove all handlers for this event type
+        element._eventHandlers[eventType].forEach(info => {
+          element.removeEventListener(eventType, info.wrappedHandler, info.options)
+        })
+        element._eventHandlers[eventType] = []
+      }
+
+      // Clean up empty event type arrays
+      if (element._eventHandlers[eventType].length === 0) {
+        delete element._eventHandlers[eventType]
+      }
+    })
+
+    // Clean up if no handlers left at all
+    if (Object.keys(element._eventHandlers).length === 0) {
+      delete element._eventHandlers
+    }
+
+    return element
+  }
+
+  /**
    * Native DOM helper methods
    */
   static $ = DOMHelper.$.bind(DOMHelper)
@@ -266,7 +316,7 @@ class EventHelper {
     if (typeof element === 'string') element = DOMHelper.$(element)
     if (!element) return null
 
-    return DOMHelper.getData(element, key)
+    return DOMHelper.data(element, key)
   }
 
   /**
